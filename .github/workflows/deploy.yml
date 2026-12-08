@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:
@@ -25,13 +25,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: ZIP entpacken
+        run: |
+          mkdir -p _site
+          for z in *.zip; do
+            unzip -o "$z" -d _site
+          done
+          # Falls die ZIP einen Unterordner hat: index.html nach oben holen
+          if [ ! -f _site/index.html ]; then
+            d=$(dirname "$(find _site -name index.html | head -n 1)")
+            cp -r "$d"/. _site/
+          fi
+          touch _site/.nojekyll
+          ls -R _site | head -50
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
 
       - name: Deploy
         id: deployment
