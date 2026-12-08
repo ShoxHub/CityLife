@@ -1,10 +1,8 @@
-
 name: Deploy CityLife VR
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,37 +15,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Job 1: Dateien einmal hochladen
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: .
+
+  # Job 2: nur veröffentlichen (bei Fehler nur dieser Schritt wiederholt, kein zweiter Upload)
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: ZIP entpacken
-        run: |
-          mkdir -p _site
-          for z in *.zip; do
-            unzip -o "$z" -d _site
-          done
-          # Falls die ZIP einen Unterordner hat: index.html nach oben holen
-          if [ ! -f _site/index.html ]; then
-            d=$(dirname "$(find _site -name index.html | head -n 1)")
-            cp -r "$d"/. _site/
-          fi
-          touch _site/.nojekyll
-          ls -R _site | head -50
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload site
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-
-      - name: Deploy
-        id: deployment
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Kurz warten
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+      - id: retry
+        name: Nochmal veröffentlichen
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
