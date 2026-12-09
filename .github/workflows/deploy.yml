@@ -15,31 +15,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Job 1: Dateien einmal hochladen
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: .
-
-  # Job 2: nur veröffentlichen (bei Fehler nur dieser Schritt wiederholt, kein zweiter Upload)
   deploy:
-    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Neueste ZIP entpacken und Spiel bereitstellen
+        run: |
+          set -e
+          ZIP=$(ls CITY-LIFE-VR-*.zip | sort -V | tail -n1)
+          echo "Verwende $ZIP"
+          mkdir _src
+          unzip -q "$ZIP" -d _src
+          IDX=$(find _src -path '*/public/city/index.html' | head -n1)
+          if [ -z "$IDX" ]; then IDX=$(find _src -name index.html | head -n1); fi
+          DIR=$(dirname "$IDX")
+          mkdir _site
+          cp -r "$DIR"/. _site/
+          touch _site/.nojekyll
+          ls -la _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
       - id: deployment
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-      - name: Kurz warten
-        if: steps.deployment.outcome == 'failure'
-        run: sleep 20
-      - id: retry
-        name: Nochmal veröffentlichen
-        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
