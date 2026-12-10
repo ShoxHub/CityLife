@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 20
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry1.outputs.page_url || steps.retry2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,16 +112,37 @@ jobs:
           echo "SITE_DIR=$OUT" >> "$GITHUB_ENV"
 
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ env.SITE_DIR }}
+
+      # Workaround für GitHub-Bug: Das Artifact ist direkt nach dem Upload manchmal noch nicht auffindbar.
+      # Darum wird nur der Deploy-Schritt bis zu 3x versucht.
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - name: Warten
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 10
+
+      - id: retry1
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - name: Warten
+        if: steps.retry1.outcome == 'failure'
+        run: sleep 15
+
+      - id: retry2
+        if: steps.retry1.outcome == 'failure'
+        uses: actions/deploy-pages@v5
 
       - name: Prüfen, ob die Seite wirklich online ist
         continue-on-error: true
         run: |
-          URL="${{ steps.deployment.outputs.page_url }}"
+          URL="${{ steps.deployment.outputs.page_url || steps.retry1.outputs.page_url || steps.retry2.outputs.page_url }}"
           for i in 1 2 3 4 5 6; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "$URL?nocache=$RANDOM" || true)
             echo "Versuch $i: HTTP $code"
